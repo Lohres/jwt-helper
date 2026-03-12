@@ -180,9 +180,14 @@ class JwtHelper
             throw new RuntimeException(message: "failed to read jwt key file");
         }
 
-        $jwk = JWK::createFromJson(json: $content);
-        return new JWSVerifier(
-            signatureAlgorithmManager: new AlgorithmManager(algorithms: [new HS256()])
-        )->verifyWithKey(jws: $jws, jwk: $jwk, signature: 0);
+        try {
+            $jwk = JWK::createFromJson(json: $content);
+            return new JWSVerifier(
+                signatureAlgorithmManager: new AlgorithmManager(algorithms: [new HS256()])
+            )->verifyWithKey(jws: $jws, jwk: $jwk, signature: 0);
+        } catch (Throwable $exception) {
+            $this->logger?->error(message: "token verification failed", context: ["error" => $exception->getMessage()]);
+        }
+        return false;
     }
 }
