@@ -76,7 +76,7 @@ class JwtHelper
         if (
             !$this->checkHeader(jws: $jws) ||
             !$this->verifyToken(jws: $jws) ||
-            is_bool(value: $this->checkClaim(jws: $jws))
+            !$this->checkClaim(jws: $jws)
         ) {
             $this->logger?->debug(message: "token not valid");
             throw new RuntimeException(message: "Forbidden", code: 403);
@@ -86,10 +86,10 @@ class JwtHelper
 
     /**
      * @param JWS $jws
-     * @return array|bool
+     * @return bool
      * @throws RuntimeException
      */
-    private function checkClaim(JWS $jws): array|bool
+    private function checkClaim(JWS $jws): bool
     {
         $this->checkConfig();
         try {
@@ -102,10 +102,11 @@ class JwtHelper
                 new AudienceChecker(audience: $this->config[self::APP_NAME])
             ]);
             $this->logger?->debug(message: "check claim");
-            return $claimCheckerManager->check(
+            $claimCheckerManager->check(
                 claims: $claims,
                 mandatoryClaims: ["iss", "sub", "aud", "exp", "iat", "nbf"]
             );
+            return true;
         } catch (Throwable $exception) {
             $this->logger?->error(message: $exception->getMessage(), context: [$exception->getTrace()]);
         }
