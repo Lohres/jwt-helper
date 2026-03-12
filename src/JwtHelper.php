@@ -102,7 +102,10 @@ class JwtHelper
                 new AudienceChecker(audience: $this->config[self::APP_NAME])
             ]);
             $this->logger?->debug(message: "check claim");
-            return $claimCheckerManager->check(claims: $claims, mandatoryClaims: ["iss", "sub", "aud"]);
+            return $claimCheckerManager->check(
+                claims: $claims,
+                mandatoryClaims: ["iss", "sub", "aud", "exp", "iat", "nbf"]
+            );
         } catch (Throwable $exception) {
             $this->logger?->error(message: $exception->getMessage(), context: [$exception->getTrace()]);
         }
