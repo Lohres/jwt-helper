@@ -71,7 +71,7 @@ class JwtHelper
      */
     public function checkToken(string $token): array
     {
-        $this->logger?->debug(message: "check token $token");
+        $this->logger?->debug(message: "check token", context: ["tokenLength" => strlen($token)]);
         $jws = $this->getTokenData(token: $token);
         if (
             !$this->checkHeader(jws: $jws) ||
@@ -149,7 +149,7 @@ class JwtHelper
      */
     private function getTokenData(string $token): JWS
     {
-        $this->logger?->debug(message: "get token data for $token");
+        $this->logger?->debug(message: "deserialize token", context: ["tokenLength" => strlen($token)]);
         return new JWSSerializerManager(serializers: [new CompactSerializer()])->unserialize(input: $token);
     }
 
