@@ -34,6 +34,20 @@ class JwtHelper
 {
     public const string APP_NAME = "appName";
     public const string KEYS_PATH = "keysPath";
+    private const string CLAIM_ISS = "iss";
+    private const string CLAIM_SUB = "sub";
+    private const string CLAIM_AUD = "aud";
+    private const string CLAIM_EXP = "exp";
+    private const string CLAIM_IAT = "iat";
+    private const string CLAIM_NBF = "nbf";
+    private const array REQUIRED_CLAIMS = [
+        self::CLAIM_ISS,
+        self::CLAIM_SUB,
+        self::CLAIM_AUD,
+        self::CLAIM_EXP,
+        self::CLAIM_IAT,
+        self::CLAIM_NBF,
+    ];
     private array $config {
         get {
             return $this->config;
@@ -104,7 +118,7 @@ class JwtHelper
             $this->logger?->debug(message: "check claim");
             $claimCheckerManager->check(
                 claims: $claims,
-                mandatoryClaims: ["iss", "sub", "aud", "exp", "iat", "nbf"]
+                mandatoryClaims: self::REQUIRED_CLAIMS
             );
             return true;
         } catch (Throwable $exception) {
