@@ -164,7 +164,19 @@ class JwtHelper
         $this->checkConfig();
         $this->logger?->debug(message: "verify token data");
         $key = $this->config[self::KEYS_PATH] . DIRECTORY_SEPARATOR . $this->config[self::APP_NAME] . ".cache";
-        $jwk = JWK::createFromJson(json: file_get_contents(filename: $key));
+        if (!is_file(filename: $key)) {
+            throw new RuntimeException(message: "jwt key file not found");
+        }
+        if (!is_readable(filename: $key)) {
+            throw new RuntimeException(message: "jwt key file is not readable");
+        }
+
+        $content = file_get_contents(filename: $key);
+        if ($content === false) {
+            throw new RuntimeException(message: "failed to read jwt key file");
+        }
+
+        $jwk = JWK::createFromJson(json: $content);
         return new JWSVerifier(
             signatureAlgorithmManager: new AlgorithmManager(algorithms: [new HS256()])
         )->verifyWithKey(jws: $jws, jwk: $jwk, signature: 0);
