@@ -99,7 +99,7 @@ class JwtHelper
                 new IssuedAtChecker(clock: $clock),
                 new NotBeforeChecker(clock: $clock),
                 new ExpirationTimeChecker(clock: $clock),
-                new AudienceChecker(audience: $this->config[self::APP_NAME])
+                new AudienceChecker(audience: $this->getAppName())
             ]);
             $this->logger?->debug(message: "check claim");
             $claimCheckerManager->check(
@@ -120,10 +120,8 @@ class JwtHelper
     private function checkConfig(): void
     {
         $this->logger?->debug(message: "check config");
-        if (empty($this->config[self::APP_NAME]) || empty($this->config[self::KEYS_PATH])
-        ) {
-            throw new RuntimeException(message: "config for jwt invalid!");
-        }
+        $this->getAppName();
+        $this->getKeysPath();
     }
 
     /**
@@ -167,7 +165,7 @@ class JwtHelper
     {
         $this->checkConfig();
         $this->logger?->debug(message: "verify token data");
-        $key = $this->config[self::KEYS_PATH] . DIRECTORY_SEPARATOR . $this->config[self::APP_NAME] . ".cache";
+        $key = $this->getKeysPath() . DIRECTORY_SEPARATOR . $this->getAppName() . ".cache";
         if (!is_file(filename: $key)) {
             throw new RuntimeException(message: "jwt key file not found");
         }
@@ -189,5 +187,29 @@ class JwtHelper
             $this->logger?->error(message: "token verification failed", context: ["error" => $exception->getMessage()]);
         }
         return false;
+    }
+
+    /**
+     * @return string
+     */
+    private function getAppName(): string
+    {
+        $appName = $this->config[self::APP_NAME] ?? null;
+        if (!is_string($appName) || $appName === "") {
+            throw new RuntimeException(message: "config for jwt invalid: appName");
+        }
+        return $appName;
+    }
+
+    /**
+     * @return string
+     */
+    private function getKeysPath(): string
+    {
+        $keysPath = $this->config[self::KEYS_PATH] ?? null;
+        if (!is_string($keysPath) || $keysPath === "") {
+            throw new RuntimeException(message: "config for jwt invalid: keysPath");
+        }
+        return $keysPath;
     }
 }
