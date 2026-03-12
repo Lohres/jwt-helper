@@ -21,7 +21,7 @@ use Jose\Component\Signature\Serializer\CompactSerializer;
 use Jose\Component\Signature\Serializer\JWSSerializerManager;
 use JsonException;
 use Lcobucci\Clock\FrozenClock;
-use Monolog\Logger;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
 
@@ -42,7 +42,7 @@ class JwtHelper
             $this->config = $value;
         }
     }
-    private ?Logger $logger {
+    private ?LoggerInterface $logger {
         get {
             return $this->logger;
         }
@@ -53,9 +53,9 @@ class JwtHelper
 
     /**
      * @param array $config
-     * @param Logger|null $logger
+     * @param LoggerInterface|null $logger
      */
-    public function __construct(array $config, ?Logger $logger = null)
+    public function __construct(array $config, ?LoggerInterface $logger = null)
     {
         $this->config = $config;
         $this->logger = $logger;
