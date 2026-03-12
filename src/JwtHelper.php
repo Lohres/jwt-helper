@@ -21,7 +21,7 @@ use Jose\Component\Signature\Serializer\CompactSerializer;
 use Jose\Component\Signature\Serializer\JWSSerializerManager;
 use JsonException;
 use Lcobucci\Clock\FrozenClock;
-use Monolog\Logger;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
 
@@ -34,6 +34,20 @@ class JwtHelper
 {
     public const string APP_NAME = "appName";
     public const string KEYS_PATH = "keysPath";
+    private const string CLAIM_ISS = "iss";
+    private const string CLAIM_SUB = "sub";
+    private const string CLAIM_AUD = "aud";
+    private const string CLAIM_EXP = "exp";
+    private const string CLAIM_IAT = "iat";
+    private const string CLAIM_NBF = "nbf";
+    private const array REQUIRED_CLAIMS = [
+        self::CLAIM_ISS,
+        self::CLAIM_SUB,
+        self::CLAIM_AUD,
+        self::CLAIM_EXP,
+        self::CLAIM_IAT,
+        self::CLAIM_NBF,
+    ];
     private array $config {
         get {
             return $this->config;
@@ -42,7 +56,7 @@ class JwtHelper
             $this->config = $value;
         }
     }
-    private ?Logger $logger {
+    private ?LoggerInterface $logger {
         get {
             return $this->logger;
         }
@@ -53,9 +67,9 @@ class JwtHelper
 
     /**
      * @param array $config
-     * @param Logger|null $logger
+     * @param LoggerInterface|null $logger
      */
-    public function __construct(array $config, ?Logger $logger = null)
+    public function __construct(array $config, ?LoggerInterface $logger = null)
     {
         $this->config = $config;
         $this->logger = $logger;
@@ -71,12 +85,12 @@ class JwtHelper
      */
     public function checkToken(string $token): array
     {
-        $this->logger?->debug(message: "check token $token");
+        $this->logger?->debug(message: "check token", context: ["tokenLength" => strlen($token)]);
         $jws = $this->getTokenData(token: $token);
         if (
             !$this->checkHeader(jws: $jws) ||
             !$this->verifyToken(jws: $jws) ||
-            is_bool(value: $this->checkClaim(jws: $jws))
+            !$this->checkClaim(jws: $jws)
         ) {
             $this->logger?->debug(message: "token not valid");
             throw new RuntimeException(message: "Forbidden", code: 403);
@@ -86,10 +100,10 @@ class JwtHelper
 
     /**
      * @param JWS $jws
-     * @return array|bool
+     * @return bool
      * @throws RuntimeException
      */
-    private function checkClaim(JWS $jws): array|bool
+    private function checkClaim(JWS $jws): bool
     {
         $this->checkConfig();
         try {
@@ -99,10 +113,14 @@ class JwtHelper
                 new IssuedAtChecker(clock: $clock),
                 new NotBeforeChecker(clock: $clock),
                 new ExpirationTimeChecker(clock: $clock),
-                new AudienceChecker(audience: $this->config[self::APP_NAME])
+                new AudienceChecker(audience: $this->getAppName())
             ]);
             $this->logger?->debug(message: "check claim");
-            return $claimCheckerManager->check(claims: $claims, mandatoryClaims: ["iss", "sub", "aud"]);
+            $claimCheckerManager->check(
+                claims: $claims,
+                mandatoryClaims: self::REQUIRED_CLAIMS
+            );
+            return true;
         } catch (Throwable $exception) {
             $this->logger?->error(message: $exception->getMessage(), context: [$exception->getTrace()]);
         }
@@ -116,10 +134,8 @@ class JwtHelper
     private function checkConfig(): void
     {
         $this->logger?->debug(message: "check config");
-        if (empty($this->config[self::APP_NAME]) || empty($this->config[self::KEYS_PATH])
-        ) {
-            throw new RuntimeException(message: "config for jwt invalid!");
-        }
+        $this->getAppName();
+        $this->getKeysPath();
     }
 
     /**
@@ -149,7 +165,7 @@ class JwtHelper
      */
     private function getTokenData(string $token): JWS
     {
-        $this->logger?->debug(message: "get token data for $token");
+        $this->logger?->debug(message: "deserialize token", context: ["tokenLength" => strlen($token)]);
         return new JWSSerializerManager(serializers: [new CompactSerializer()])->unserialize(input: $token);
     }
 
@@ -163,10 +179,51 @@ class JwtHelper
     {
         $this->checkConfig();
         $this->logger?->debug(message: "verify token data");
-        $key = $this->config[self::KEYS_PATH] . DIRECTORY_SEPARATOR . $this->config[self::APP_NAME] . ".cache";
-        $jwk = JWK::createFromJson(json: file_get_contents(filename: $key));
-        return new JWSVerifier(
-            signatureAlgorithmManager: new AlgorithmManager(algorithms: [new HS256()])
-        )->verifyWithKey(jws: $jws, jwk: $jwk, signature: 0);
+        $key = $this->getKeysPath() . DIRECTORY_SEPARATOR . $this->getAppName() . ".cache";
+        if (!is_file(filename: $key)) {
+            throw new RuntimeException(message: "jwt key file not found");
+        }
+        if (!is_readable(filename: $key)) {
+            throw new RuntimeException(message: "jwt key file is not readable");
+        }
+
+        $content = file_get_contents(filename: $key);
+        if ($content === false) {
+            throw new RuntimeException(message: "failed to read jwt key file");
+        }
+
+        try {
+            $jwk = JWK::createFromJson(json: $content);
+            return new JWSVerifier(
+                signatureAlgorithmManager: new AlgorithmManager(algorithms: [new HS256()])
+            )->verifyWithKey(jws: $jws, jwk: $jwk, signature: 0);
+        } catch (Throwable $exception) {
+            $this->logger?->error(message: "token verification failed", context: ["error" => $exception->getMessage()]);
+        }
+        return false;
+    }
+
+    /**
+     * @return string
+     */
+    private function getAppName(): string
+    {
+        $appName = $this->config[self::APP_NAME] ?? null;
+        if (!is_string($appName) || $appName === "") {
+            throw new RuntimeException(message: "config for jwt invalid: appName");
+        }
+        return $appName;
+    }
+
+    /**
+     * @return string
+     */
+    private function getKeysPath(): string
+    {
+        $keysPath = $this->config[self::KEYS_PATH] ?? null;
+        if (!is_string($keysPath) || $keysPath === "") {
+            throw new RuntimeException(message: "config for jwt invalid: keysPath");
+        }
+        return $keysPath;
     }
 }
